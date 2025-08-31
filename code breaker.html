@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Breaker – The Array Heist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --hacker-green: #00ff41;
+            --hacker-bg: #0d0208;
+            --hacker-dark-gray: #1a1a1a;
+            --hacker-light-gray: #333333;
+            --hacker-cyan: #00ffff;
+            --hacker-red: #ff004f;
+        }
+
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background-color: var(--hacker-bg);
+            color: var(--hacker-green);
+            text-shadow: 0 0 5px var(--hacker-green);
+        }
+        
+        .hacker-font {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        .scanline {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: linear-gradient(to bottom, rgba(13, 2, 8, 0), rgba(13, 2, 8, 0.75) 50%, rgba(13, 2, 8, 0));
+            background-size: 100% 4px;
+            animation: scan 7.5s linear infinite;
+        }
+
+        @keyframes scan {
+            0% { background-position: 0 0; }
+            100% { background-position: 0 100vh; }
+        }
+
+        .container-glow {
+            box-shadow: 0 0 15px var(--hacker-cyan), inset 0 0 10px var(--hacker-cyan);
+            border: 1px solid var(--hacker-cyan);
+        }
+
+        .btn-hacker {
+            background-color: transparent;
+            border: 1px solid var(--hacker-green);
+            color: var(--hacker-green);
+            transition: all 0.3s ease;
+            text-shadow: 0 0 3px var(--hacker-green);
+        }
+        
+        .btn-hacker:hover, .btn-hacker:focus {
+            background-color: var(--hacker-green);
+            color: var(--hacker-bg);
+            box-shadow: 0 0 15px var(--hacker-green);
+        }
+        
+        .btn-hacker.reset {
+             border-color: var(--hacker-red);
+             color: var(--hacker-red);
+             text-shadow: 0 0 3px var(--hacker-red);
+        }
+        .btn-hacker.reset:hover, .btn-hacker.reset:focus {
+            background-color: var(--hacker-red);
+            color: var(--hacker-bg);
+            box-shadow: 0 0 15px var(--hacker-red);
+        }
+
+        .input-hacker {
+            background-color: var(--hacker-dark-gray);
+            border: 1px solid var(--hacker-light-gray);
+            color: var(--hacker-green);
+            caret-color: var(--hacker-green);
+        }
+
+        .input-hacker:focus {
+            outline: none;
+            border-color: var(--hacker-green);
+            box-shadow: 0 0 10px var(--hacker-green);
+        }
+        
+        .array-cell {
+            width: 50px;
+            height: 60px;
+            border: 1px solid var(--hacker-light-gray);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            background-color: rgba(0, 255, 65, 0.05);
+            transition: all 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            position: relative;
+        }
+        
+        /* Animation classes */
+        .fade-in { animation: fadeIn 0.5s ease-in-out forwards; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.5); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .fade-out-shrink { animation: fadeOutShrink 0.5s ease-in-out forwards; }
+        @keyframes fadeOutShrink {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0; transform: scale(0); }
+        }
+        
+        .highlight-search { animation: highlightSearch 0.3s ease-in-out; }
+        @keyframes highlightSearch {
+            0%, 100% { background-color: rgba(0, 255, 65, 0.05); box-shadow: none; }
+            50% { background-color: rgba(0, 255, 255, 0.3); box-shadow: 0 0 10px var(--hacker-cyan); }
+        }
+        
+        .highlight-success { 
+            background-color: rgba(0, 255, 65, 0.3);
+            box-shadow: 0 0 15px var(--hacker-green);
+            border-color: var(--hacker-green);
+        }
+        
+        .highlight-error {
+            animation: highlightError 0.5s ease;
+        }
+        @keyframes highlightError {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-5px); }
+            40%, 80% { transform: translateX(5px); }
+        }
+
+        #modal {
+            background-color: rgba(13, 2, 8, 0.9);
+        }
+        
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+    <div class="scanline"></div>
+    <div id="game-container" class="w-full max-w-4xl mx-auto p-4 md:p-6 rounded-lg container-glow">
+        <header class="text-center mb-4">
+            <h1 class="text-3xl md:text-4xl font-bold hacker-font text-hacker-cyan">CODE BREAKER</h1>
+            <p class="text-sm md:text-base text-hacker-green">THE ARRAY HEIST</p>
+        </header>
+
+        <!-- Game Info Bar -->
+        <div class="flex justify-between items-center bg-black/30 p-3 rounded-md border border-hacker-light-gray mb-4">
+            <div>
+                <span class="hacker-font">LEVEL: </span>
+                <span id="level-display" class="text-hacker-cyan font-bold text-lg">1</span>
+            </div>
+            <div>
+                <span class="hacker-font">TARGET PATTERN: </span>
+                <span id="pattern-hint" class="text-hacker-cyan font-bold text-lg">? ? ?</span>
+            </div>
+            <div>
+                <span class="hacker-font">TIME: </span>
+                <span id="timer-display" class="text-hacker-cyan font-bold text-lg">60</span>
+            </div>
+        </div>
+
+        <!-- Array Display -->
+        <div id="array-container" class="flex justify-center items-center space-x-2 my-6 min-h-[60px] relative">
+            <!-- Array cells will be generated here by JavaScript -->
+        </div>
+
+        <!-- Feedback Display -->
+        <div id="feedback-container" class="text-center min-h-[24px] mb-6 text-hacker-cyan text-lg transition-opacity duration-300">
+            Initializing system...
+        </div>
+
+        <!-- Operations Panel -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-4 rounded-md border border-hacker-light-gray bg-black/30">
+            <!-- Insert Operation -->
+            <div class="flex flex-col space-y-2">
+                <label for="insert-value" class="text-sm">Value (0-9)</label>
+                <input type="number" id="insert-value" min="0" max="9" class="p-2 rounded-md input-hacker w-full text-center">
+                <label for="insert-index" class="text-sm">Index</label>
+                <input type="number" id="insert-index" min="0" max="9" class="p-2 rounded-md input-hacker w-full text-center">
+                <button id="insert-btn" class="p-2 rounded-md btn-hacker">INSERT</button>
+            </div>
+
+            <!-- Delete Operation -->
+            <div class="flex flex-col space-y-2">
+                <label for="delete-index" class="text-sm">Index</label>
+                <input type="number" id="delete-index" min="0" max="9" class="p-2 rounded-md input-hacker w-full text-center">
+                 <div class="h-[60px]"></div> <!-- Spacer -->
+                <button id="delete-btn" class="p-2 rounded-md btn-hacker">DELETE</button>
+            </div>
+
+            <!-- Search Operation -->
+            <div class="flex flex-col space-y-2">
+                <label for="search-pattern" class="text-sm">Pattern (e.g., 2,1,4)</label>
+                <input type="text" id="search-pattern" placeholder="2,1,4" class="p-2 rounded-md input-hacker w-full text-center">
+                <div class="h-[60px]"></div> <!-- Spacer -->
+                <button id="search-btn" class="p-2 rounded-md btn-hacker">SEARCH</button>
+            </div>
+            
+            <!-- Reset Button -->
+            <div class="flex flex-col justify-end">
+                 <div class="h-[128px]"></div> <!-- Spacer -->
+                 <button id="reset-btn" class="p-2 rounded-md btn-hacker reset">RESET GAME</button>
+            </div>
+
+        </div>
+    </div>
+    
+    <!-- Modal -->
+    <div id="modal" class="fixed inset-0 z-50 flex-col items-center justify-center text-center p-4 hidden">
+        <h2 id="modal-title" class="text-5xl hacker-font text-hacker-cyan mb-4">LEVEL COMPLETE!</h2>
+        <p id="modal-text" class="text-2xl text-hacker-green mb-8"></p>
+        <button id="modal-btn" class="py-2 px-6 text-xl btn-hacker">Next Level</button>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM Elements
+            const arrayContainer = document.getElementById('array-container');
+            const feedbackContainer = document.getElementById('feedback-container');
+            const levelDisplay = document.getElementById('level-display');
+            const timerDisplay = document.getElementById('timer-display');
+            const patternHint = document.getElementById('pattern-hint');
+
+            const insertValueInput = document.getElementById('insert-value');
+            const insertIndexInput = document.getElementById('insert-index');
+            const insertBtn = document.getElementById('insert-btn');
+
+            const deleteIndexInput = document.getElementById('delete-index');
+            const deleteBtn = document.getElementById('delete-btn');
+
+            const searchPatternInput = document.getElementById('search-pattern');
+            const searchBtn = document.getElementById('search-btn');
+            
+            const resetBtn = document.getElementById('reset-btn');
+
+            const modal = document.getElementById('modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalText = document.getElementById('modal-text');
+            const modalBtn = document.getElementById('modal-btn');
+
+            // Game State
+            let gameArray = [];
+            const MAX_SIZE = 10;
+            let secretPattern = [];
+            let currentLevel = 1;
+            let timeLeft = 60;
+            let timerInterval = null;
+            let isGameActive = false;
+            let isAnimating = false;
+            
+            const levels = {
+                1: { patternLength: 2, time: 60, reverse: false },
+                2: { patternLength: 3, time: 50, reverse: false },
+                3: { patternLength: 3, time: 45, reverse: true },
+            };
+
+            // Sound Effects using Tone.js
+            const sounds = {
+                insert: new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.1, sustain: 0.2, release: 0.1 } }).toDestination(),
+                delete: new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination(),
+                error: new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.01, decay: 0.3, sustain: 0, release: 0.1 } }).toDestination(),
+                search: new Tone.MembraneSynth().toDestination(),
+                success: new Tone.PolySynth(Tone.Synth, { oscillator: { type: 'fmsine' } }).toDestination()
+            };
+
+            // --- Game Logic ---
+            
+            function initGame(level) {
+                currentLevel = level;
+                if (!levels[currentLevel]) {
+                    showModal('SYSTEM BREACHED!', `You've beaten all levels! Total time taken: ...`, 'Restart Game');
+                    return;
+                }
+                
+                const levelConfig = levels[currentLevel];
+                
+                gameArray = Array(5).fill(null).map(() => Math.floor(Math.random() * 10));
+                while(gameArray.length < MAX_SIZE) gameArray.push(null);
+                
+                secretPattern = generateSecretPattern(levelConfig.patternLength);
+                
+                timeLeft = levelConfig.time;
+                isGameActive = true;
+                isAnimating = false;
+                
+                updateLevelDisplay();
+                updateTimerDisplay();
+                renderArray();
+                updateFeedback(`Level ${currentLevel} initiated. Find the secret pattern.`);
+                
+                clearInterval(timerInterval);
+                timerInterval = setInterval(updateTimer, 1000);
+            }
+
+            function generateSecretPattern(length) {
+                const pattern = [];
+                for (let i = 0; i < length; i++) {
+                    pattern.push(Math.floor(Math.random() * 10));
+                }
+                patternHint.textContent = `[ ${pattern.join(' ')} ]`;
+                if(levels[currentLevel].reverse) {
+                    patternHint.textContent += " (or reversed)";
+                }
+                return pattern;
+            }
+
+            function updateTimer() {
+                if (!isGameActive) return;
+                timeLeft--;
+                updateTimerDisplay();
+                if (timeLeft <= 0) {
+                    gameOver('TIME UP!');
+                }
+            }
+            
+            function gameOver(reason) {
+                isGameActive = false;
+                clearInterval(timerInterval);
+                sounds.error.triggerAttackRelease('C2', '0.5s');
+                showModal('ACCESS DENIED', `${reason} The system has locked you out.`, 'Try Again');
+            }
+            
+            function showModal(title, text, btnText) {
+                modalTitle.textContent = title;
+                modalText.textContent = text;
+                modalBtn.textContent = btnText;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            // --- Rendering and UI Updates ---
+            
+            function renderArray() {
+                arrayContainer.innerHTML = '';
+                const tempFragment = document.createDocumentFragment();
+
+                gameArray.forEach((val, index) => {
+                    const cell = document.createElement('div');
+                    cell.classList.add('array-cell', 'hacker-font');
+                    cell.textContent = val !== null ? val : '';
+                    cell.dataset.index = index;
+                    tempFragment.appendChild(cell);
+                });
+                arrayContainer.appendChild(tempFragment);
+            }
+
+            function updateFeedback(message, isError = false) {
+                feedbackContainer.textContent = message;
+                feedbackContainer.style.color = isError ? 'var(--hacker-red)' : 'var(--hacker-cyan)';
+                if (isError) {
+                    feedbackContainer.classList.add('highlight-error');
+                    setTimeout(() => feedbackContainer.classList.remove('highlight-error'), 500);
+                }
+            }
+
+            function updateLevelDisplay() {
+                levelDisplay.textContent = currentLevel;
+            }
+
+            function updateTimerDisplay() {
+                timerDisplay.textContent = timeLeft;
+                 if (timeLeft <= 10) {
+                    timerDisplay.style.color = 'var(--hacker-red)';
+                    timerDisplay.style.textShadow = '0 0 10px var(--hacker-red)';
+                } else {
+                    timerDisplay.style.color = 'var(--hacker-cyan)';
+                    timerDisplay.style.textShadow = '0 0 5px var(--hacker-cyan)';
+                }
+            }
+
+            // --- Array Operations & Animations ---
+
+            async function handleInsert() {
+                if (isAnimating || !isGameActive) return;
+
+                const value = parseInt(insertValueInput.value);
+                const index = parseInt(insertIndexInput.value);
+
+                if (isNaN(value) || value < 0 || value > 9) {
+                    updateFeedback('Invalid value. Must be a single digit (0-9).', true);
+                    sounds.error.triggerAttackRelease('C2', '0.2s');
+                    return;
+                }
+                if (isNaN(index) || index < 0 || index > gameArray.filter(v => v !== null).length) {
+                    updateFeedback('Index out of bounds.', true);
+                    sounds.error.triggerAttackRelease('C2', '0.2s');
+                    return;
+                }
+                if (gameArray.filter(v => v !== null).length >= MAX_SIZE) {
+                     updateFeedback('Array is full. Delete an element first.', true);
+                     sounds.error.triggerAttackRelease('C2', '0.2s');
+                     return;
+                }
+
+                isAnimating = true;
+                sounds.insert.triggerAttackRelease('C4', '0.1s');
+
+                const filledLength = gameArray.filter(v => v !== null).length;
+                gameArray.splice(index, 0, value);
+                gameArray = gameArray.filter(v => v !== null); // remove nulls
+                while(gameArray.length < MAX_SIZE) gameArray.push(null); // pad with nulls
+
+
+                // Animation Logic
+                const cells = Array.from(arrayContainer.children);
+                for (let i = index; i < filledLength; i++) {
+                    cells[i].style.transform = `translateX(${cells[i].offsetWidth + 8}px)`; // 8px for space-x-2
+                }
+                
+                await new Promise(res => setTimeout(res, 50));
+                
+                renderArray();
+                const newCell = arrayContainer.children[index];
+                newCell.classList.add('fade-in');
+
+                for (let i = index; i < filledLength; i++) {
+                     arrayContainer.children[i+1].style.transform = 'translateX(0)';
+                }
+
+                await new Promise(res => setTimeout(res, 500));
+                
+                updateFeedback(`Inserted ${value} at index ${index}.`);
+                isAnimating = false;
+                insertValueInput.value = '';
+                insertIndexInput.value = '';
+            }
+
+            async function handleDelete() {
+                if (isAnimating || !isGameActive) return;
+                
+                const index = parseInt(deleteIndexInput.value);
+                const filledLength = gameArray.filter(v => v !== null).length;
+
+                if (isNaN(index) || index < 0 || index >= filledLength) {
+                    updateFeedback('Index out of bounds.', true);
+                    sounds.error.triggerAttackRelease('C2', '0.2s');
+                    return;
+                }
+                
+                isAnimating = true;
+                sounds.delete.triggerAttackRelease('A3', '0.2s');
+                
+                const cells = Array.from(arrayContainer.children);
+                cells[index].classList.add('fade-out-shrink');
+
+                await new Promise(res => setTimeout(res, 250));
+
+                for (let i = index + 1; i < filledLength; i++) {
+                     cells[i].style.transform = `translateX(-${cells[i].offsetWidth + 8}px)`;
+                }
+                
+                await new Promise(res => setTimeout(res, 250));
+
+                gameArray.splice(index, 1);
+                gameArray.push(null); // Add null to the end
+                
+                renderArray();
+                updateFeedback(`Deleted element at index ${index}.`);
+                isAnimating = false;
+                deleteIndexInput.value = '';
+            }
+            
+            async function handleSearch() {
+                if (isAnimating || !isGameActive) return;
+
+                const patternString = searchPatternInput.value;
+                const patternToSearch = patternString.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
+
+                if (patternToSearch.length === 0) {
+                    updateFeedback('Invalid pattern. Use comma-separated numbers.', true);
+                    sounds.error.triggerAttackRelease('C2', '0.2s');
+                    return;
+                }
+                
+                isAnimating = true;
+                const filledArray = gameArray.filter(v => v !== null);
+                let foundIndex = -1;
+
+                for (let i = 0; i <= filledArray.length - patternToSearch.length; i++) {
+                    const segment = filledArray.slice(i, i + patternToSearch.length);
+                    
+                    // Animate search highlight
+                    const cells = Array.from(arrayContainer.children);
+                    for (let j = 0; j < patternToSearch.length; j++) {
+                        cells[i + j].classList.add('highlight-search');
+                    }
+                    sounds.search.triggerAttackRelease('C2', '0.1s', Tone.now() + i * 0.1);
+                    await new Promise(res => setTimeout(res, 150));
+                     for (let j = 0; j < patternToSearch.length; j++) {
+                        cells[i + j].classList.remove('highlight-search');
+                    }
+                    await new Promise(res => setTimeout(res, 50));
+
+                    if (JSON.stringify(segment) === JSON.stringify(patternToSearch)) {
+                        foundIndex = i;
+                        break;
+                    }
+                }
+                
+                if (foundIndex !== -1) {
+                    updateFeedback(`Pattern [${patternToSearch.join(',')}] found at index ${foundIndex}!`);
+                    checkWinCondition(patternToSearch, foundIndex);
+                } else {
+                    updateFeedback(`Pattern [${patternToSearch.join(',')}] not found.`, true);
+                }
+                isAnimating = false;
+            }
+            
+            function checkWinCondition(foundPattern, index) {
+                const isCorrect = JSON.stringify(foundPattern) === JSON.stringify(secretPattern);
+                const isReversedCorrect = levels[currentLevel].reverse && JSON.stringify(foundPattern) === JSON.stringify([...secretPattern].reverse());
+                
+                if (isCorrect || isReversedCorrect) {
+                    isGameActive = false;
+                    clearInterval(timerInterval);
+                    sounds.success.triggerAttackRelease(['C4', 'E4', 'G4'], '0.5s');
+                    
+                    const cells = Array.from(arrayContainer.children);
+                    for (let i = 0; i < foundPattern.length; i++) {
+                        cells[index + i].classList.add('highlight-success');
+                    }
+
+                    setTimeout(() => {
+                        const timeTaken = levels[currentLevel].time - timeLeft;
+                        showModal('LEVEL COMPLETE!', `You cracked the code in ${timeTaken} seconds!`, 'Next Level');
+                    }, 1000);
+                }
+            }
+
+
+            // --- Event Listeners ---
+            insertBtn.addEventListener('click', handleInsert);
+            deleteBtn.addEventListener('click', handleDelete);
+            searchBtn.addEventListener('click', handleSearch);
+            resetBtn.addEventListener('click', () => initGame(1));
+            
+            modalBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                if(modalBtn.textContent.includes('Next')){
+                    initGame(currentLevel + 1);
+                } else {
+                    initGame(1);
+                }
+            });
+
+            // Start the game
+            initGame(1);
+        });
+    </script>
+</body>
+</html>
